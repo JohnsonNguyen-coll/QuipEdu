@@ -93,6 +93,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  position: relative;
 }
 
 .brand {
@@ -102,6 +103,7 @@ body {
   text-decoration: none;
   color: var(--text-primary);
   transition: transform var(--transition-fast);
+  z-index: 10;
 }
 
 .brand:hover {
@@ -131,6 +133,9 @@ body {
 .header-nav {
   display: flex;
   gap: 1.5rem;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
 }
 
 .nav-link {
@@ -141,6 +146,7 @@ body {
   transition: var(--transition-fast);
   padding: 0.25rem 0.5rem;
   border-radius: 4px;
+  white-space: nowrap;
 }
 
 .nav-link:hover {

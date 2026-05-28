@@ -1,5 +1,339 @@
 import React, { useState, useEffect, useRef } from 'react';
 
+// Pool of 30 High-Quality Educational Questions about Quip Network
+const QUESTIONS_POOL = [
+  {
+    topic: 'WOTS+ Cryptography',
+    question: 'Winternitz One-Time Signatures (WOTS+) belong to which cryptographic family?',
+    options: [
+      { key: 'A', text: 'Hash-based cryptography (quantum-resistant)' },
+      { key: 'B', text: 'Elliptic Curve Cryptography (ECC)' },
+      { key: 'C', text: 'Lattice-based cryptography' }
+    ],
+    correctKey: 'A',
+    explanation: 'WOTS+ is a hash-based one-time signature scheme that relies only on the security of the underlying cryptographic hash function, making it highly quantum-resistant.'
+  },
+  {
+    topic: 'WOTS+ Cryptography',
+    question: 'How does WOTS+ optimize public key size compared to standard WOTS?',
+    options: [
+      { key: 'A', text: 'By utilizing a chaining function with checksums to prevent forgery' },
+      { key: 'B', text: 'By increasing private key segment lengths' },
+      { key: 'C', text: 'By using zero-knowledge proofs to hide public key values' }
+    ],
+    correctKey: 'A',
+    explanation: 'WOTS+ introduced a chaining function that prevents attackers from forging signatures by hashing further up the chain, allowing shorter checksums and smaller keys.'
+  },
+  {
+    topic: 'WOTS+ Cryptography',
+    question: 'Why does Quip utilize a rolling WOTS+ key chain?',
+    options: [
+      { key: 'A', text: 'WOTS+ keys are one-time use; each transaction must sign and declare the next WOTS+ public key' },
+      { key: 'B', text: 'To accelerate CPU optimization mining speed' },
+      { key: 'C', text: 'To store encrypted files permanently on-chain' }
+    ],
+    correctKey: 'A',
+    explanation: 'Because Winternitz signatures expose parts of the key chain during signing, reusing a key would compromise security. Quip rolls forward by committing to a new public key in each block.'
+  },
+  {
+    topic: 'Asset Layer',
+    question: 'Where does Quip deploy its post-quantum asset wrapper?',
+    options: [
+      { key: 'A', text: 'Directly on existing host blockchains like Ethereum or Solana as smart accounts' },
+      { key: 'B', text: 'On a separate offline centralized storage database' },
+      { key: 'C', text: 'Exclusively on custom hardware QPUs' }
+    ],
+    correctKey: 'A',
+    explanation: 'Quip acts as a portable wrap deployed on existing chains. It locks host native assets in smart accounts protected by post-quantum signatures without requiring native protocol forks.'
+  },
+  {
+    topic: 'QPoW Consensus',
+    question: 'What represents the "Useful Proof of Work" in QPoW consensus?',
+    options: [
+      { key: 'A', text: 'Solving industrial optimization problems mapped to Ising spin glass models' },
+      { key: 'B', text: 'Finding double-SHA256 hash collisions' },
+      { key: 'C', text: 'Measuring host chain block propagation latency' }
+    ],
+    correctKey: 'A',
+    explanation: 'Instead of wasteful hash loops, Quip miners direct processors (QPUs/GPUs) to solve real optimization challenges compiled into Ising/QUBO formulations.'
+  },
+  {
+    topic: 'QPoW Consensus',
+    question: 'Which problem class is native to QPoW Ising solver subnets?',
+    options: [
+      { key: 'A', text: 'QUBO (Quadratic Unconstrained Binary Optimization)' },
+      { key: 'B', text: 'Linear regression matrix equations' },
+      { key: 'C', text: 'Symmetric block decryption (AES-256)' }
+    ],
+    correctKey: 'A',
+    explanation: 'QUBO models directly map to the physical spin states of Ising models, which can be solved efficiently on quantum annealers or GPU accelerators.'
+  },
+  {
+    topic: 'QPoW Consensus',
+    question: 'What computational complexity property makes QPoW feasible for classical validators?',
+    options: [
+      { key: 'A', text: 'NP-hard to solve (hard for miners), but efficiently checkable in P-time (easy for validators)' },
+      { key: 'B', text: 'Polynomial-time to both solve and verify' },
+      { key: 'C', text: 'Undecidable validation complexity' }
+    ],
+    correctKey: 'A',
+    explanation: 'Useful work consensus requires that validator nodes check block validity in microseconds. Ising optimization is NP-hard to solve, but verifying a discovered ground state is incredibly fast on standard CPUs.'
+  },
+  {
+    topic: 'Interlock Swap',
+    question: 'How does the Interlock protocol execute atomic swaps across different chains?',
+    options: [
+      { key: 'A', text: 'By cryptographically exchanging WOTS+ secret keys without bridges or third-party oracles' },
+      { key: 'B', text: 'By routing tokens through a decentralized network of trust bridge nodes' },
+      { key: 'C', text: 'By operating an off-chain centralized liquidity matching engine' }
+    ],
+    correctKey: 'A',
+    explanation: 'Alice and Bob execute atomic swaps peer-to-peer by locking funds with conditional WOTS+ constraints. Claiming funds on one chain automatically reveals the key needed for the other claim.'
+  },
+  {
+    topic: 'Interlock Swap',
+    question: 'In Interlock, what defines the Propose stage?',
+    options: [
+      { key: 'A', text: 'Both parties deposit assets into independent, secure escrows on host chains' },
+      { key: 'B', text: 'Alice publishes her raw private seed to the public ledger' },
+      { key: 'C', text: 'Bob claims his tokens after verifying the signature' }
+    ],
+    correctKey: 'A',
+    explanation: 'The Propose stage initiates the atomic swap lifecycle by committing collateral to the host vault contracts.'
+  },
+  {
+    topic: 'Interlock Swap',
+    question: 'In Interlock, what happens during the Approve stage?',
+    options: [
+      { key: 'A', text: 'Both parties commit their rolling public keys, pair the vaults, and initiate timelocks' },
+      { key: 'B', text: 'The locked collateral is refunded back to creators' },
+      { key: 'C', text: 'The validator node slashes the inactive wallet' }
+    ],
+    correctKey: 'A',
+    explanation: 'Approval accepts the proposal conditions, binds the wallets under strict on-chain constraints, and kicks off the safety timelocks.'
+  },
+  {
+    topic: 'Interlock Swap',
+    question: 'In Interlock, how does the Claim phase secure funds atomically?',
+    options: [
+      { key: 'A', text: 'Alice claims on Solana by revealing her key, which Bob extracts from the ledger to claim on Ethereum' },
+      { key: 'B', text: 'Host contracts swap assets automatically without requiring transaction signatures' },
+      { key: 'C', text: 'A centralized oracle executes the wire transfer' }
+    ],
+    correctKey: 'A',
+    explanation: 'Because the key is revealed on-chain during Alice\'s claim, Bob gets immediate cryptographic access to settle his half of the trade.'
+  },
+  {
+    topic: 'Interlock Swap',
+    question: 'What occurs if the Interlock proposal expires without being approved?',
+    options: [
+      { key: 'A', text: 'A safe refund triggers, returning all locked deposits to the original owners' },
+      { key: 'B', text: 'The locked assets are permanently burned' },
+      { key: 'C', text: 'The Quip Treasury claims the escrow' }
+    ],
+    correctKey: 'A',
+    explanation: 'Before approval, a proposal is harmless. If the initial proposal timer expires, creators withdraw their collateral cleanly.'
+  },
+  {
+    topic: 'Interlock Swap',
+    question: 'Under what condition is Bob\'s deposit slashed in the Interlock swap?',
+    options: [
+      { key: 'A', text: 'Bob fails to claim before the active Timelock expires after Approval' },
+      { key: 'B', text: 'Bob cancels the transaction before Approval' },
+      { key: 'C', text: 'Bob triggers a manual validation check' }
+    ],
+    correctKey: 'A',
+    explanation: 'Once approved, the trade must settle. If Bob defaults or fails to act after Alice has committed, Alice can trigger a slashing penalty to capture Bob\'s collateral.'
+  },
+  {
+    topic: 'Tokenomics',
+    question: 'What is the token standard for QUIP on Substrate networks?',
+    options: [
+      { key: 'A', text: 'PSP-3' },
+      { key: 'B', text: 'ERC-20' },
+      { key: 'C', text: 'SPL' }
+    ],
+    correctKey: 'A',
+    explanation: 'QUIP relies on the native PSP-3 standard on Substrate, and is wrapped as ERC-20 on Ethereum and SPL on Solana.'
+  },
+  {
+    topic: 'Tokenomics',
+    question: 'What is the total committed supply of QUIP tokens?',
+    options: [
+      { key: 'A', text: '1 Billion' },
+      { key: 'B', text: '100 Million' },
+      { key: 'C', text: '10 Billion' }
+    ],
+    correctKey: 'A',
+    explanation: 'The Quip Network token standard defines a fixed supply limit of 1,000,000,000 (1 Billion) tokens.'
+  },
+  {
+    topic: 'Tokenomics',
+    question: 'How does the QUIP protocol capture transaction value to drive token scarcity?',
+    options: [
+      { key: 'A', text: 'By purchasing stablecoins from fees and locking them in active trading pairs in LP' },
+      { key: 'B', text: 'By burning 100% of staker emissions' },
+      { key: 'C', text: 'By minting infinite block rewards' }
+    ],
+    correctKey: 'A',
+    explanation: 'Quip captures fees to buy stablecoins and locks them 50/50 in liquidity pools, reducing float and driving long-term price stability.'
+  },
+  {
+    topic: 'Staking',
+    question: 'What is the primary role of a Nominator in the Quip consensus hierarchy?',
+    options: [
+      { key: 'A', text: 'Delegating capital to secure Validator nodes and sharing yield' },
+      { key: 'B', text: 'Compiling QUBO graph models' },
+      { key: 'C', text: 'Directly solving Ising spin Hamiltonian equations' }
+    ],
+    correctKey: 'A',
+    explanation: 'Nominators back trusted validator nodes with their QUIP stake, securing transaction batching while collecting yield.'
+  },
+  {
+    topic: 'Staking',
+    question: 'What is the core function of a Canary Node?',
+    options: [
+      { key: 'A', text: 'Tracking reorgs to checkpoint vault states and protect host networks' },
+      { key: 'B', text: 'Operating CPU mining clusters' },
+      { key: 'C', text: 'Compiling swap rules' }
+    ],
+    correctKey: 'A',
+    explanation: 'Canary nodes act as lightweight sentinels, attesting block presence to secure vaults against host chain rewind attacks.'
+  },
+  {
+    topic: 'Pipeline Marketplace',
+    question: 'Who compiles optimization templates from QUBO to Ising graphs?',
+    options: [
+      { key: 'A', text: 'Algorithm Designers' },
+      { key: 'B', text: 'Canary Nodes' },
+      { key: 'C', text: 'Nominators' }
+    ],
+    correctKey: 'A',
+    explanation: 'Algorithm Designers construct pipeline reducers and templates, earning royalties for translating client data.'
+  },
+  {
+    topic: 'Useful Subnets',
+    question: 'What represents the first useful subnet on the Quip Network?',
+    options: [
+      { key: 'A', text: 'Optimization (Knapsack, TSP, SVP, scheduling)' },
+      { key: 'B', text: 'Factoring prime integers' },
+      { key: 'C', text: 'Verifiable random functions' }
+    ],
+    correctKey: 'A',
+    explanation: 'The launch subnet targets QUBO/Ising optimization models due to high industrial utility and clear verification pathways.'
+  },
+  {
+    topic: 'WOTS+ Cryptography',
+    question: 'What does the Winternitz parameter "w" represent in WOTS+?',
+    options: [
+      { key: 'A', text: 'The size of the digit alphabet, determining signature size vs computational hashing time' },
+      { key: 'B', text: 'The total number of public key roots' },
+      { key: 'C', text: 'The block emission duration' }
+    ],
+    correctKey: 'A',
+    explanation: 'Parameter w (typically w=16) controls the trade-off. Larger values compress the signature size but increase hash loops.'
+  },
+  {
+    topic: 'QUIP Lifecycle',
+    question: 'Which state represents the active proposal signal in the QUIP Lifecycle?',
+    options: [
+      { key: 'A', text: 'Propose' },
+      { key: 'B', text: 'Claim' },
+      { key: 'C', text: 'Timelock' }
+    ],
+    correctKey: 'A',
+    explanation: 'The proposed state broadcasts that a client is ready to perform an swap and has escrowed tokens.'
+  },
+  {
+    topic: 'QUIP Virtues',
+    question: 'Which transaction property is guaranteed by QUIP protocol executions?',
+    options: [
+      { key: 'A', text: 'ACID (Atomicity, Consistency, Isolation, Durability)' },
+      { key: 'B', text: 'BASE consistency' },
+      { key: 'C', text: 'Probabilistic settlement' }
+    ],
+    correctKey: 'A',
+    explanation: 'Every QUIP transaction is strictly atomic: it either settles completely or reverts fully, ensuring absolute consistency.'
+  },
+  {
+    topic: 'Governance',
+    question: 'What utility does owning the QUIP token provide besides compute credits?',
+    options: [
+      { key: 'A', text: 'Governance votes in the Quip Network DAO' },
+      { key: 'B', text: 'Direct access to classical CPU cloud storage' },
+      { key: 'C', text: 'Zero-fee host network transfers' }
+    ],
+    correctKey: 'A',
+    explanation: 'QUIP token holders manage standard parameters and pipeline expansions through decentralized DAO voting.'
+  },
+  {
+    topic: 'QPoW Consensus',
+    question: 'In QPoW, why does quantum hardware (QPU) outpace classical hardware?',
+    options: [
+      { key: 'A', text: 'QPUs search exponential state spaces simultaneously via quantum superposition' },
+      { key: 'B', text: 'QPUs operate at higher electrical voltages' },
+      { key: 'C', text: 'QPUs have higher memory clock speeds' }
+    ],
+    correctKey: 'A',
+    explanation: 'Quantum annealers and QPUs manipulate quantum bits (qubits) to solve optimization Hamiltonians in a single hardware step.'
+  },
+  {
+    topic: 'Asset Layer',
+    question: 'What guarantees vault safety in QUIP accounts during host chain reorgs?',
+    options: [
+      { key: 'A', text: 'Vault hash-chain remains independent and can always withdraw assets back' },
+      { key: 'B', text: 'Oracle validator nodes vote manually on the state' },
+      { key: 'C', text: 'Decentralized mixers restore states' }
+    ],
+    correctKey: 'A',
+    explanation: 'Since rolling keys form an immutable hash-chain, reorgs do not break ownership history. Assets are safely returned.'
+  },
+  {
+    topic: 'WOTS+ Cryptography',
+    question: 'During WOTS+ signature validation, who executes the remaining hashing iterations?',
+    options: [
+      { key: 'A', text: 'The public host chain transaction consensus validator' },
+      { key: 'B', text: 'The client wallet interface' },
+      { key: 'C', text: 'The active compute miner' }
+    ],
+    correctKey: 'A',
+    explanation: 'The host smart contract acts as the validator, hashing signature elements to check if they match the committed public key.'
+  },
+  {
+    topic: 'Tokenomics',
+    question: 'Which HSL property drives the price stability of the QUIP token economy?',
+    options: [
+      { key: 'A', text: 'Capture liquidity pool locking from transaction fees' },
+      { key: 'B', text: 'Dynamic block reward emissions every month' },
+      { key: 'C', text: 'Staking pool delegations' }
+    ],
+    correctKey: 'A',
+    explanation: 'By converting transaction fees into stable LP assets, Quip builds a deep liquidity backing for the native token.'
+  },
+  {
+    topic: 'Bug Bounty',
+    question: 'How does the built-in bug bounty verify that standard cryptography has been compromised?',
+    options: [
+      { key: 'A', text: 'A whitehat using quantum supremacy can slash stakes and claim a bounty' },
+      { key: 'B', text: 'DAO developers release regular audit papers' },
+      { key: 'C', text: 'Canary nodes scan GitHub repositories' }
+    ],
+    correctKey: 'A',
+    explanation: 'The protocol reserves stakes as a bounty. A researcher proving ECC256 or WOTS+ is compromised can claim bounty rewards on-chain.'
+  },
+  {
+    topic: 'Sinnet Marketplace',
+    question: 'What happens when a custom template is executed in the Sinnet Pipeline marketplace?',
+    options: [
+      { key: 'A', text: 'Pluggable template and algorithm authors earn royalty distributions' },
+      { key: 'B', text: 'Miner nodes are slashed automatically' },
+      { key: 'C', text: 'Canary nodes aggregate the stakes' }
+    ],
+    correctKey: 'A',
+    explanation: 'Authors of templates and reducers receive an automated percentage of compute execution fees, driving developer incentives.'
+  }
+];
+
 function App() {
   const [activeTab, setActiveTab] = useState('overview');
 
@@ -34,16 +368,48 @@ function App() {
   const miningInterval = useRef(null);
   const quboInterval = useRef(null);
 
-  // 10-LEVEL GAME STATE
-  const [gameLevel, setGameLevel] = useState(0); // 0: Idle, 1-10: Playing levels, 11: Victory
+  // --- HYBRID SHUFFLED 10-LEVEL GAME CAMPAIGN ---
+  const [gameState, setGameState] = useState('idle'); // 'idle', 'playing', 'victory'
+  const [currentLevelIndex, setCurrentLevelIndex] = useState(0); // 0 to 9
   const [gameScore, setGameScore] = useState(0);
   const [gameFeedback, setGameFeedback] = useState('');
+  const [activeCampaignLevels, setActiveCampaignLevels] = useState([]);
   
-  // Level-specific dynamic variables
-  const [l1TargetHex, setL1TargetHex] = useState('E'); 
-  const [l2TargetIndex, setL2TargetIndex] = useState(4); 
-  const [l7Spins, setL7Spins] = useState([1, -1, -1, 1]);
-  const [l8Spins, setL8Spins] = useState([-1, 1, 1, -1]);
+  // Interactive puzzle configurations for levels
+  const [gameSeed, setGameSeed] = useState('quantum_puzzle_seed_789');
+  const [gameWotsChains, setGameWotsChains] = useState([]);
+  const [gameWotsTargetDigit, setGameWotsTargetDigit] = useState(0);
+  const [gameWotsFeedback, setGameWotsFeedback] = useState('');
+  const [gameWotsSolved, setGameWotsSolved] = useState(false);
+
+  const [gameInterlockStep, setGameInterlockStep] = useState(0);
+  const [gameInterlockLogs, setGameInterlockLogs] = useState([]);
+  const [gameInterlockSolved, setGameInterlockSolved] = useState(false);
+
+  const [gameSpins, setGameSpins] = useState([1, -1, -1, 1]);
+  const [gameSpinsSolved, setGameSpinsSolved] = useState(false);
+
+  // New Interactive Quests States
+  const [gameTokenomicsLP, setGameTokenomicsLP] = useState(30);
+  const [gameTokenomicsVal, setGameTokenomicsVal] = useState(40);
+  const [gameTokenomicsRoy, setGameTokenomicsRoy] = useState(30);
+  const [gameTokenomicsSolved, setGameTokenomicsSolved] = useState(false);
+
+  const [gameHashVerifTarget, setGameHashVerifTarget] = useState(5);
+  const [gameHashVerifCurrent, setGameHashVerifCurrent] = useState(0);
+  const [gameHashVerifCurrentHash, setGameHashVerifCurrentHash] = useState('');
+  const [gameHashVerifStartHash, setGameHashVerifStartHash] = useState('');
+  const [gameHashVerifSolved, setGameHashVerifSolved] = useState(false);
+
+  const [gamePipelineItems, setGamePipelineItems] = useState([]);
+  const [gamePipelineSolved, setGamePipelineSolved] = useState(false);
+
+  const [gameCanaryCheckpoints, setGameCanaryCheckpoints] = useState([]);
+  const [gameCanarySolved, setGameCanarySolved] = useState(false);
+
+  // Quiz specifics
+  const [selectedOption, setSelectedOption] = useState(null);
+  const [hasAnswered, setHasAnswered] = useState(false);
 
   // Simple string-to-hash helper
   const pseudoHash = (str) => {
@@ -247,132 +613,277 @@ function App() {
     }
   };
 
-  // --- 10-LEVEL GAME CAMPAIGN CONTROLLERS ---
-  const startGame = () => {
-    setGameScore(0);
-    setGameLevel(1);
-    setGameFeedback('');
-    setL1TargetHex('D');
-  };
-
-  const nextLevel = () => {
-    setGameFeedback('');
-    setGameLevel(prev => prev + 1);
-  };
-
-  // Handle answers for all levels
-  const submitAnswer = (answer) => {
-    let isCorrect = false;
-    let message = '';
-    let reward = 50;
-
-    switch (gameLevel) {
-      case 1: // WOTS+ Base-16 Hashing Iterations
-        const targetDecimal = parseInt(l1TargetHex, 16);
-        isCorrect = answer === targetDecimal;
-        message = isCorrect 
-          ? `Correct! The hex nibble "${l1TargetHex}" corresponds to ${targetDecimal} in decimal, requiring exactly ${targetDecimal} hash iterations in WOTS+.`
-          : `Incorrect. Hex digit "${l1TargetHex}" equals ${targetDecimal}. Hashing ${answer} times corresponds to "${answer.toString(16).toUpperCase()}".`;
-        break;
+  // --- SHUFFLED CAMPAIGN ENGINE WITH MIXED PUZZLES ---
+  const startCampaign = () => {
+    // 1. Pick exactly 3 random quizzes from the 30-pool
+    const shuffledPool = [...QUESTIONS_POOL].sort(() => Math.random() - 0.5);
+    const selectedQuizzes = shuffledPool.slice(0, 3).map(q => {
+      // Shuffling choices for this quiz
+      const correctOptText = q.options.find(o => o.key === q.correctKey).text;
+      const shuffledOptions = [...q.options].sort(() => Math.random() - 0.5);
+      const mappedOptions = shuffledOptions.map((opt, index) => {
+        const key = ['A', 'B', 'C'][index];
+        return { key, text: opt.text, isCorrect: opt.text === correctOptText };
+      });
       
-      case 2: // WOTS+ Verification math
-        // Validator hashes the remaining (15 - target) times. Let target index be 4.
-        // Public key is reached at 15. Remaining hashes = 15 - 4 = 11.
-        isCorrect = answer === (15 - l2TargetIndex);
-        message = isCorrect
-          ? `Correct! Since the signature node was hashed ${l2TargetIndex} times, the validator must run it through the hash function the remaining ${15 - l2TargetIndex} times to reach the public key.`
-          : `Incorrect. The signature node represents hash index ${l2TargetIndex}. To verify, we must reach step 15, which takes exactly 15 - ${l2TargetIndex} = ${15 - l2TargetIndex} more hashes.`;
-        break;
+      const newCorrectKey = mappedOptions.find(o => o.isCorrect).key;
+      return {
+        type: 'quiz',
+        topic: q.topic,
+        question: q.question,
+        options: mappedOptions,
+        correctKey: newCorrectKey,
+        explanation: q.explanation
+      };
+    });
 
-      case 3: // Interlock Propose step identification
-        isCorrect = answer === 'A';
-        message = isCorrect
-          ? 'Correct! The Propose stage locks assets inside independent, secure escrows on both target chains.'
-          : 'Incorrect. Re-deposits or publishing keys occur in later steps.';
-        break;
+    // 2. Define the 7 interactive puzzles
+    const puzzleLevels = [
+      { type: 'wots_puzzle', topic: 'WOTS+ Verification Game' },
+      { type: 'interlock_puzzle', topic: 'Interlock Swap Timeline' },
+      { type: 'qpow_puzzle', topic: 'Ising Spin Optimization' },
+      { type: 'tokenomics_puzzle', topic: 'Quip Fee Allocation' },
+      { type: 'hash_verification_puzzle', topic: 'Post-Quantum Verification Path' },
+      { type: 'pipeline_puzzle', topic: 'Sinnet Compiler Pipeline' },
+      { type: 'canary_puzzle', topic: 'Canary Reorg Defense' }
+    ];
 
-      case 4: // Interlock Approve step identification
-        isCorrect = answer === 'C';
-        message = isCorrect
-          ? 'Correct! During Approval, public keys are exchanged and timelocks are initiated on-chain.'
-          : 'Incorrect. Claiming or proposing occur in separate stages.';
-        break;
+    // 3. Mix and shuffle everything together to form exactly 10 levels
+    const combinedLevels = [...selectedQuizzes, ...puzzleLevels].sort(() => Math.random() - 0.5);
+    
+    setActiveCampaignLevels(combinedLevels);
+    setGameScore(0);
+    setCurrentLevelIndex(0);
+    setGameState('playing');
+    setGameFeedback('');
+    setSelectedOption(null);
+    setHasAnswered(false);
 
-      case 5: // Interlock Claim step identification
-        isCorrect = answer === 'B';
-        message = isCorrect
-          ? 'Correct! Alice revealing her secret on Solana automatically discloses it to Bob so he can claim on Ethereum.'
-          : 'Incorrect. That describes proposal or cancellation actions.';
-        break;
+    // Initialize level 1 sub-states if needed
+    initializeLevelState(combinedLevels[0]);
+  };
 
-      case 6: // Slashing conditions
-        isCorrect = answer === 'C';
-        message = isCorrect
-          ? 'Correct! If one party defaults after Approval, the slashable timeout allows the counterparty to claim the delinquent stake.'
-          : 'Incorrect. If they cancel before Approval, they are refunded cleanly.';
-        break;
-
-      case 7: // QPoW Ising Grid Level 1 (2x2)
-        // Handled via toggle spin, but trigger answer check here
-        break;
-
-      case 8: // QPoW Ising Grid Level 2 (2x2)
-        // Handled via toggle spin
-        break;
-
-      case 9: // Tokenomics loop
-        isCorrect = answer === 'B';
-        message = isCorrect
-          ? 'Correct! Transaction fees in QUIP are used to purchase stablecoins and lock liquidity into automated pools (LP).'
-          : 'Incorrect. Block rewards are minted, not transaction fees.';
-        break;
-
-      case 10: // Canary Nodes function
-        isCorrect = answer === 'A';
-        message = isCorrect
-          ? 'Correct! Canary Nodes monitor host chain states to protect against reorganizations and attest block integrity.'
-          : 'Incorrect. Miners solve optimization models; validators aggregate transactions.';
-        break;
+  const initializeLevelState = (levelObj) => {
+    if (!levelObj) return;
+    if (levelObj.type === 'wots_puzzle') {
+      const digit = Math.floor(Math.random() * 11) + 2; // Random target 2-12
+      setGameWotsTargetDigit(digit);
+      setGameWotsSolved(false);
+      setGameWotsFeedback('');
+      
+      // Build dummy chain
+      const priv = pseudoHash(`${gameSeed}_priv`);
+      let hash = priv;
+      const chainHashes = [hash];
+      for (let s = 1; s <= 15; s++) {
+        hash = pseudoHash(hash + `_step_${s}`);
+        chainHashes.push(hash);
+      }
+      setGameWotsChains(chainHashes);
+    } else if (levelObj.type === 'interlock_puzzle') {
+      setGameInterlockStep(0);
+      setGameInterlockSolved(false);
+      setGameInterlockLogs(['System: Swap initialized. Execute step 1.']);
+    } else if (levelObj.type === 'qpow_puzzle') {
+      setGameSpins([-1, 1, 1, -1]);
+      setGameSpinsSolved(false);
+    } else if (levelObj.type === 'tokenomics_puzzle') {
+      // Setup random wrong percentages that sum to 100%
+      setGameTokenomicsLP(20);
+      setGameTokenomicsVal(50);
+      setGameTokenomicsRoy(30);
+      setGameTokenomicsSolved(false);
+      setGameFeedback('');
+    } else if (levelObj.type === 'hash_verification_puzzle') {
+      const targetIter = Math.floor(Math.random() * 7) + 4; // 4 to 10 iterations
+      setGameHashVerifTarget(targetIter);
+      setGameHashVerifCurrent(0);
+      const start = pseudoHash('signature_element_392');
+      setGameHashVerifStartHash(start);
+      setGameHashVerifCurrentHash(start);
+      setGameHashVerifSolved(false);
+      setGameFeedback('');
+    } else if (levelObj.type === 'pipeline_puzzle') {
+      const baseItems = [
+        { id: '1', name: 'Raw Client Data Input', correctIndex: 0 },
+        { id: '2', name: 'QUBO Algebraic Compiler', correctIndex: 1 },
+        { id: '3', name: 'Ising Graph Embedder', correctIndex: 2 },
+        { id: '4', name: 'QPU Spin Annealer Solver', correctIndex: 3 },
+        { id: '5', name: 'Validator Checkpoint Attestation', correctIndex: 4 }
+      ];
+      // Shuffle them
+      const scrambled = [...baseItems].sort(() => Math.random() - 0.5);
+      setGamePipelineItems(scrambled);
+      setGamePipelineSolved(false);
+      setGameFeedback('');
+    } else if (levelObj.type === 'canary_puzzle') {
+      setGameCanaryCheckpoints([
+        { height: 10842, secured: false },
+        { height: 10843, secured: false },
+        { height: 10844, secured: false },
+        { height: 10845, secured: false }
+      ]);
+      setGameCanarySolved(false);
+      setGameFeedback('');
     }
+  };
 
-    if (isCorrect) {
-      setGameScore(prev => prev + reward);
-      setGameFeedback(message);
-      setTimeout(() => {
-        nextLevel();
-      }, 2500);
+  // Multiple Choice Submissions
+  const submitOption = (optionKey) => {
+    if (hasAnswered) return;
+    setSelectedOption(optionKey);
+    setHasAnswered(true);
+
+    const currentLevel = activeCampaignLevels[currentLevelIndex];
+    if (optionKey === currentLevel.correctKey) {
+      setGameScore(prev => prev + 100);
+      setGameFeedback(`Correct! ${currentLevel.explanation}`);
     } else {
-      setGameFeedback(message);
+      setGameFeedback(`Incorrect. The correct answer was option ${currentLevel.correctKey}. ${currentLevel.explanation}`);
     }
   };
 
-  const toggleL7Spin = (index) => {
-    const updated = [...l7Spins];
-    updated[index] = updated[index] * -1;
-    setL7Spins(updated);
-    const allUp = updated.every(s => s === 1);
-    const allDown = updated.every(s => s === -1);
-    if (allUp || allDown) {
-      setGameScore(prev => prev + 60);
-      setGameFeedback('Success! Grid spins aligned to ground state energy.');
-      setTimeout(() => {
-        nextLevel();
-      }, 2000);
+  // Interactive Level Solver: WOTS+ Chain guessing
+  const handleWotsPuzzleClick = (clickedIndex) => {
+    if (gameWotsSolved) return;
+    if (clickedIndex === gameWotsTargetDigit) {
+      setGameWotsSolved(true);
+      setGameScore(prev => prev + 100);
+      setGameWotsFeedback(`Correct! Selecting index ${clickedIndex} represents hashing the base element ${clickedIndex} times.`);
+      setHasAnswered(true);
+    } else {
+      setGameWotsFeedback(`Incorrect. That is hash depth ${clickedIndex}. We need depth ${gameWotsTargetDigit}. Try again!`);
     }
   };
 
-  const toggleL8Spin = (index) => {
-    const updated = [...l8Spins];
-    updated[index] = updated[index] * -1;
-    setL8Spins(updated);
-    const allUp = updated.every(s => s === 1);
-    const allDown = updated.every(s => s === -1);
+  // Interactive Level Solver: Interlock steps
+  const handleInterlockPuzzleStep = (expectedStep) => {
+    if (gameInterlockSolved) return;
+    if (expectedStep === gameInterlockStep) {
+      const nextStep = gameInterlockStep + 1;
+      setGameInterlockStep(nextStep);
+      
+      const messages = [
+        'System: Locking Escrows... OK! [State: PROPOSED]',
+        'System: Exchanging keys & starting Timelock... OK! [State: APPROVED]',
+        'System: Revealing secrets & claiming funds... OK! [State: CLAIMED]'
+      ];
+      setGameInterlockLogs(prev => [...prev, messages[expectedStep]]);
+
+      if (nextStep === 3) {
+        setGameInterlockSolved(true);
+        setGameScore(prev => prev + 100);
+        setHasAnswered(true);
+      }
+    } else {
+      setGameInterlockLogs(prev => [...prev, 'Error: Out of order! Execute the steps in strict chronological alignment.']);
+    }
+  };
+
+  // Interactive Level Solver: Ising spin glass grid
+  const toggleGameSpin = (idx) => {
+    if (gameSpinsSolved) return;
+    const nextSpins = [...gameSpins];
+    nextSpins[idx] = nextSpins[idx] * -1;
+    setGameSpins(nextSpins);
+
+    const allUp = nextSpins.every(s => s === 1);
+    const allDown = nextSpins.every(s => s === -1);
     if (allUp || allDown) {
-      setGameScore(prev => prev + 80);
-      setGameFeedback('Success! Harder ground state Ising problem resolved.');
-      setTimeout(() => {
-        nextLevel();
-      }, 2000);
+      setGameSpinsSolved(true);
+      setGameScore(prev => prev + 100);
+      setHasAnswered(true);
+    }
+  };
+
+  // New Quest Solvers
+  const handleTokenomicsAdjust = (type, delta) => {
+    if (gameTokenomicsSolved) return;
+    if (type === 'lp') {
+      setGameTokenomicsLP(prev => Math.max(0, Math.min(100, prev + delta)));
+    } else if (type === 'val') {
+      setGameTokenomicsVal(prev => Math.max(0, Math.min(100, prev + delta)));
+    } else if (type === 'roy') {
+      setGameTokenomicsRoy(prev => Math.max(0, Math.min(100, prev + delta)));
+    }
+  };
+
+  const verifyTokenomics = () => {
+    if (gameTokenomicsLP === 50 && gameTokenomicsVal === 30 && gameTokenomicsRoy === 20) {
+      setGameTokenomicsSolved(true);
+      setGameScore(prev => prev + 100);
+      setGameFeedback('Excellent! Correct fee distribution. 50% LP Lock drives token scarcity, 30% Validator rewards secures the checkpoints, and 20% royalty incentivizes custom pipeline designers.');
+      setHasAnswered(true);
+    } else {
+      const sum = gameTokenomicsLP + gameTokenomicsVal + gameTokenomicsRoy;
+      setGameFeedback(`Incorrect allocation. Ensure LP = 50%, Validator = 30%, Royalty = 20% (Total: 100%). Your current allocation: LP=${gameTokenomicsLP}%, Validator=${gameTokenomicsVal}%, Royalty=${gameTokenomicsRoy}% (Sum: ${sum}%).`);
+    }
+  };
+
+  const handleApplyHashIteration = () => {
+    if (gameHashVerifSolved) return;
+    const nextStep = gameHashVerifCurrent + 1;
+    const nextHash = pseudoHash(gameHashVerifCurrentHash + `_verify_step_${nextStep}`);
+    setGameHashVerifCurrent(nextStep);
+    setGameHashVerifCurrentHash(nextHash);
+
+    if (nextStep === gameHashVerifTarget) {
+      setGameHashVerifSolved(true);
+      setGameScore(prev => prev + 100);
+      setGameFeedback(`Success! Applying the hash function exactly ${gameHashVerifTarget} times successfully reconstructed the target Public Key root! WOTS+ signature is validated.`);
+      setHasAnswered(true);
+    }
+  };
+
+  const movePipelineItem = (index, direction) => {
+    if (gamePipelineSolved) return;
+    const newItems = [...gamePipelineItems];
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= newItems.length) return;
+    
+    const temp = newItems[index];
+    newItems[index] = newItems[targetIndex];
+    newItems[targetIndex] = temp;
+    setGamePipelineItems(newItems);
+  };
+
+  const verifyPipeline = () => {
+    const isCorrect = gamePipelineItems.every((item, idx) => item.correctIndex === idx);
+    if (isCorrect) {
+      setGamePipelineSolved(true);
+      setGameScore(prev => prev + 100);
+      setGameFeedback('Perfect! You have arranged the Sinnet Reducer Pipeline compiler in the precise chronological sequence required to process atomic jobs on QPoW subnets.');
+      setHasAnswered(true);
+    } else {
+      setGameFeedback('Flow mismatch! Client data must be compiled to QUBO, embedded as an Ising spin graph, solved via QPU quantum annealing, and finally attested by classical validators.');
+    }
+  };
+
+  const toggleCanaryCheckpoint = (idx) => {
+    if (gameCanarySolved) return;
+    const updated = [...gameCanaryCheckpoints];
+    updated[idx].secured = !updated[idx].secured;
+    setGameCanaryCheckpoints(updated);
+
+    const allSecured = updated.every(cp => cp.secured);
+    if (allSecured) {
+      setGameCanarySolved(true);
+      setGameScore(prev => prev + 100);
+      setGameFeedback('Outstanding! By deploying Canary Node sentinels on all four key block checkpoints, you successfully shielded the vault transactions against the 3-block host chain reorganization double-spend attack.');
+      setHasAnswered(true);
+    }
+  };
+
+  const proceedNextLevel = () => {
+    if (currentLevelIndex < 9) {
+      const nextIndex = currentLevelIndex + 1;
+      setCurrentLevelIndex(nextIndex);
+      setGameFeedback('');
+      setSelectedOption(null);
+      setHasAnswered(false);
+      initializeLevelState(activeCampaignLevels[nextIndex]);
+    } else {
+      setGameState('victory');
     }
   };
 
@@ -886,274 +1397,410 @@ function App() {
             </div>
           )}
 
-          {/* 10-LEVEL GAME TAB */}
+          {/* 10-LEVEL RANDOM SHUFFLED HYBRID GAME TAB */}
           {activeTab === 'game' && (
             <div className="tab-content active">
               <div className="card">
                 <h3 className="card-title">Quip Campaign: 10-Level Security & Optimization Mission</h3>
                 <p className="card-subtitle">
-                  Progress through 10 targeted educational challenges to verify your understanding of post-quantum mechanics and useful work consensus.
+                  Complete 10 randomized interactive levels containing Winternitz hash chain solving, atomic swap timeline syncing, Ising model alignment, and scrambled multiple-choice conceptual quizzes.
                 </p>
 
-                {gameLevel === 0 && (
+                {gameState === 'idle' && (
                   <div style={{ textAlign: 'center', padding: '2rem 0' }}>
-                    <div style={{ fontSize: '3.5rem', marginBottom: '1.25rem' }}>🎮</div>
                     <h4 style={{ fontFamily: 'var(--font-header)', fontSize: '1.35rem', marginBottom: '0.75rem' }}>Enter the Quantum Defense Force</h4>
                     <p style={{ color: 'var(--text-secondary)', maxWidth: '550px', margin: '0 auto 1.5rem auto', fontSize: '0.92rem' }}>
                       Work through 10 interactive levels mapping cryptography nodes, syncing atomic escrows, solving Ising spin variables, and deploying nominators.
                     </p>
-                    <button className="btn btn-cyan" onClick={startGame}>Start Level 1</button>
+                    <button className="btn btn-cyan" onClick={startCampaign}>Start Level 1</button>
                   </div>
                 )}
 
-                {/* LEVEL 1 */}
-                {gameLevel === 1 && (
+                {gameState === 'playing' && activeCampaignLevels.length > 0 && (
                   <div style={{ animation: 'fadeIn 0.25s ease-out' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
-                      <span className="badge badge-purple">Level 1/10: Winternitz Base Hashing</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
+                      <span className="badge badge-purple">
+                        Level {currentLevelIndex + 1}/10: {activeCampaignLevels[currentLevelIndex].topic}
+                      </span>
                       <span style={{ fontWeight: 'bold' }}>Score: {gameScore}</span>
                     </div>
-                    <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
-                      Winternitz One-Time Signatures (WOTS+) segment private key seeds into separate chains. To sign, each message digit is mapped to a hashing depth.
-                    </p>
-                    <div className="info-box" style={{ borderColor: 'var(--accent-purple)', background: 'rgba(124, 58, 237, 0.02)' }}>
-                      <p><strong>Mission:</strong> The message contains hex character <strong style={{ color: 'var(--accent-purple)', fontFamily: 'var(--font-mono)' }}>"{l1TargetHex}"</strong>. How many hash iterations are required to compute this signature node?</p>
-                    </div>
-                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center', margin: '1.5rem 0' }}>
-                      {Array.from({ length: 16 }).map((_, i) => (
-                        <button key={i} className="btn" onClick={() => submitAnswer(i)}>{i}</button>
-                      ))}
-                    </div>
-                  </div>
-                )}
 
-                {/* LEVEL 2 */}
-                {gameLevel === 2 && (
-                  <div style={{ animation: 'fadeIn 0.25s ease-out' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
-                      <span className="badge badge-purple">Level 2/10: Validator Verification Math</span>
-                      <span style={{ fontWeight: 'bold' }}>Score: {gameScore}</span>
-                    </div>
-                    <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
-                      To verify, a validator reconstructs the public key from the signature node.
-                    </p>
-                    <div className="info-box" style={{ borderColor: 'var(--accent-purple)', background: 'rgba(124, 58, 237, 0.02)' }}>
-                      <p><strong>Mission:</strong> A signature node represents hash depth index <strong style={{ color: 'var(--accent-cyan)' }}>{l2TargetIndex}</strong> (out of w-1 = 15 total hashes). How many *more* times must the validator hash it to verify the public key?</p>
-                    </div>
-                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center', margin: '1.5rem 0' }}>
-                      {Array.from({ length: 16 }).map((_, i) => (
-                        <button key={i} className="btn" onClick={() => submitAnswer(i)}>{i}</button>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                    {/* DYNAMIC LEVEL CONTENT RENDERER */}
+                    
+                    {/* TYPE 1: MULTIPLE CHOICE QUIZ (SHUFFLED) */}
+                    {activeCampaignLevels[currentLevelIndex].type === 'quiz' && (
+                      <div>
+                        <h4 style={{ fontFamily: 'var(--font-header)', fontSize: '1.1rem', marginBottom: '1rem', color: 'var(--text-primary)' }}>
+                          {activeCampaignLevels[currentLevelIndex].question}
+                        </h4>
 
-                {/* LEVEL 3 */}
-                {gameLevel === 3 && (
-                  <div style={{ animation: 'fadeIn 0.25s ease-out' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
-                      <span className="badge badge-orange">Level 3/10: Interlock Phase 1 - Propose</span>
-                      <span style={{ fontWeight: 'bold' }}>Score: {gameScore}</span>
-                    </div>
-                    <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
-                      What occurs when Alice and Bob initiate an atomic swap transaction under the Interlock protocol?
-                    </p>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('A')}>
-                        <strong>A)</strong> Both parties deposit assets into independent timelocked vaults on their host chains.
-                      </button>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('B')}>
-                        <strong>B)</strong> Alice broadcasts her raw WOTS+ private key directly to Bob.
-                      </button>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('C')}>
-                        <strong>C)</strong> The assets are pooled together in an intermediate bridge contract.
-                      </button>
-                    </div>
-                  </div>
-                )}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1.5rem' }}>
+                          {activeCampaignLevels[currentLevelIndex].options.map((opt) => {
+                            const isSelected = selectedOption === opt.key;
+                            const isCorrect = opt.isCorrect;
+                            
+                            let btnClass = '';
+                            if (hasAnswered) {
+                              if (isCorrect) btnClass = 'btn-cyan';
+                              else if (isSelected) btnClass = 'btn-red';
+                            } else if (isSelected) {
+                              btnClass = 'btn-purple';
+                            }
 
-                {/* LEVEL 4 */}
-                {gameLevel === 4 && (
-                  <div style={{ animation: 'fadeIn 0.25s ease-out' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
-                      <span className="badge badge-orange">Level 4/10: Interlock Phase 2 - Approve</span>
-                      <span style={{ fontWeight: 'bold' }}>Score: {gameScore}</span>
-                    </div>
-                    <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
-                      What defines the Approval state of the Interlock lifecycle?
-                    </p>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('A')}>
-                        <strong>A)</strong> Assets are immediately released to the claimers.
-                      </button>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('B')}>
-                        <strong>B)</strong> A multi-party MPC network votes on transaction validity.
-                      </button>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('C')}>
-                        <strong>C)</strong> Both parties commit their respective WOTS+ public keys, lock the pairings, and start the timer.
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* LEVEL 5 */}
-                {gameLevel === 5 && (
-                  <div style={{ animation: 'fadeIn 0.25s ease-out' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
-                      <span className="badge badge-orange">Level 5/10: Interlock Phase 3 - Claim</span>
-                      <span style={{ fontWeight: 'bold' }}>Score: {gameScore}</span>
-                    </div>
-                    <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
-                      How is cryptographic atomicity achieved during the final Claim step of an atomic swap?
-                    </p>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('A')}>
-                        <strong>A)</strong> An off-chain oracle executes the matching payout.
-                      </button>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('B')}>
-                        <strong>B)</strong> Alice claims on Solana by exposing her secret, which Bob reads from the ledger to unlock Ethereum.
-                      </button>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('C')}>
-                        <strong>C)</strong> Both chains verify a zero-knowledge proof of consensus validity.
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* LEVEL 6 */}
-                {gameLevel === 6 && (
-                  <div style={{ animation: 'fadeIn 0.25s ease-out' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
-                      <span className="badge badge-red">Level 6/10: Delinquency and Slashing</span>
-                      <span style={{ fontWeight: 'bold' }}>Score: {gameScore}</span>
-                    </div>
-                    <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
-                      What occurs if a participant approves an atomic swap but defaults/fails to claim before the timelock expires?
-                    </p>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('A')}>
-                        <strong>A)</strong> The transaction is reverted with no penalties.
-                      </button>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('B')}>
-                        <strong>B)</strong> The validator network splits the funds.
-                      </button>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('C')}>
-                        <strong>C)</strong> The active counterparty can trigger a slashing penalty to capture the delinquent stakeholder's collateral.
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* LEVEL 7 */}
-                {gameLevel === 7 && (
-                  <div style={{ animation: 'fadeIn 0.25s ease-out' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
-                      <span className="badge badge-green">Level 7/10: Ground State Ising Align</span>
-                      <span style={{ fontWeight: 'bold' }}>Score: {gameScore}</span>
-                    </div>
-                    <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
-                      Mine the block. QPoW miners solve optimization problems mapped as Ising spins. Align all spin arrows to match.
-                    </p>
-                    <div style={{ display: 'flex', justifyContent: 'center', margin: '1.5rem 0' }}>
-                      <div style={{ display: 'grid', gridTemplateColumns: '70px 70px', gap: '0.5rem' }}>
-                        {l7Spins.map((spin, idx) => (
-                          <button key={idx} className={`qubo-node ${spin === 1 ? 'up' : 'down'}`} style={{ height: '70px', width: '70px', fontSize: '1.8rem', cursor: 'pointer', border: '2px solid var(--border-color)' }} onClick={() => toggleL7Spin(idx)}>
-                            {spin === 1 ? '↑' : '↓'}
-                          </button>
-                        ))}
+                            return (
+                              <button
+                                key={opt.key}
+                                className={`btn ${btnClass}`}
+                                style={{ justifyContent: 'flex-start', textAlign: 'left', width: '100%', padding: '1rem' }}
+                                onClick={() => submitOption(opt.key)}
+                                disabled={hasAnswered}
+                              >
+                                <strong>{opt.key})</strong> {opt.text}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  </div>
-                )}
+                    )}
 
-                {/* LEVEL 8 */}
-                {gameLevel === 8 && (
-                  <div style={{ animation: 'fadeIn 0.25s ease-out' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
-                      <span className="badge badge-green">Level 8/10: Complex Ground State Challenge</span>
-                      <span style={{ fontWeight: 'bold' }}>Score: {gameScore}</span>
-                    </div>
-                    <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
-                      Resolve this harder Ising spin glass simulation block. Align all nodes again.
-                    </p>
-                    <div style={{ display: 'flex', justifyContent: 'center', margin: '1.5rem 0' }}>
-                      <div style={{ display: 'grid', gridTemplateColumns: '70px 70px', gap: '0.5rem' }}>
-                        {l8Spins.map((spin, idx) => (
-                          <button key={idx} className={`qubo-node ${spin === 1 ? 'up' : 'down'}`} style={{ height: '70px', width: '70px', fontSize: '1.8rem', cursor: 'pointer', border: '2px solid var(--border-color)' }} onClick={() => toggleL8Spin(idx)}>
-                            {spin === 1 ? '↑' : '↓'}
-                          </button>
-                        ))}
+                    {/* TYPE 2: INTERACTIVE WOTS+ CRYPTO PUZZLE */}
+                    {activeCampaignLevels[currentLevelIndex].type === 'wots_puzzle' && (
+                      <div>
+                        <h4 style={{ fontFamily: 'var(--font-header)', fontSize: '1.1rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+                          WOTS+ Signature Generation Challenge
+                        </h4>
+                        <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
+                          A transaction message requires signing hash index <strong style={{ color: 'var(--accent-purple)', fontSize: '1.1rem', fontFamily: 'var(--font-mono)' }}>"{gameWotsTargetDigit}"</strong>.
+                        </p>
+
+                        <div className="info-box" style={{ borderColor: 'var(--accent-purple)', background: 'rgba(124, 58, 237, 0.02)', marginBottom: '1.5rem' }}>
+                          <p><strong>Mission:</strong> Click the exact node in the hash chain below representing hash depth iteration <strong>{gameWotsTargetDigit}</strong>.</p>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '0.5rem', overflowX: 'auto', padding: '1rem 0.5rem', background: 'var(--bg-dark)', borderRadius: '8px', border: '1px solid var(--border-color)', margin: '1.5rem 0' }}>
+                          {gameWotsChains.map((h, i) => (
+                            <button
+                              key={i}
+                              className={`wots-node ${gameWotsSolved && i === gameWotsTargetDigit ? 'signed' : ''}`}
+                              style={{ width: '40px', height: '40px', cursor: 'pointer', border: '1px solid var(--border-color)', flexShrink: 0 }}
+                              onClick={() => handleWotsPuzzleClick(i)}
+                              disabled={gameWotsSolved}
+                            >
+                              {i}
+                            </button>
+                          ))}
+                        </div>
+
+                        {gameWotsFeedback && (
+                          <div style={{ padding: '0.75rem', background: 'var(--bg-dark)', borderRadius: '6px', border: '1px solid var(--border-color)', fontSize: '0.9rem', color: 'var(--text-secondary)', textAlign: 'center', marginBottom: '1rem' }}>
+                            {gameWotsFeedback}
+                          </div>
+                        )}
                       </div>
-                    </div>
+                    )}
+
+                    {/* TYPE 3: INTERACTIVE INTERLOCK STATE SEQUENCE PUZZLE */}
+                    {activeCampaignLevels[currentLevelIndex].type === 'interlock_puzzle' && (
+                      <div>
+                        <h4 style={{ fontFamily: 'var(--font-header)', fontSize: '1.1rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+                          Interlock Protocol Timeline Synchronization
+                        </h4>
+                        <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
+                          Reconstruct the correct order of operations in the Interlock atomic swap state machine.
+                        </p>
+
+                        <div className="info-box" style={{ borderColor: 'var(--accent-orange)', background: 'rgba(234, 88, 12, 0.02)', marginBottom: '1.5rem' }}>
+                          <p><strong>Mission:</strong> Click the stages in the correct chronological order: <strong>Propose</strong> (escrow lock), then <strong>Approve</strong> (rolling public keys timelocked), then <strong>Claim</strong> (revealing key to claim SOL & ETH).</p>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', margin: '1.5rem 0' }}>
+                          <button className="btn" onClick={() => handleInterlockPuzzleStep(0)} disabled={gameInterlockStep >= 1}>1. Propose Lockup</button>
+                          <button className="btn" onClick={() => handleInterlockPuzzleStep(1)} disabled={gameInterlockStep >= 2 || gameInterlockStep < 1}>2. Approve Commitments</button>
+                          <button className="btn" onClick={() => handleInterlockPuzzleStep(2)} disabled={gameInterlockStep >= 3 || gameInterlockStep < 2}>3. Claim Assets</button>
+                        </div>
+
+                        <div className="terminal" style={{ marginBottom: '1.5rem' }}>
+                          <div className="terminal-header">
+                            <div className="terminal-dot dot-red"></div>
+                            <div className="terminal-dot dot-yellow"></div>
+                            <div className="terminal-dot dot-green"></div>
+                            <span style={{ fontSize: '0.75rem', marginLeft: '0.5rem', color: 'var(--text-muted)' }}>interlock_sync.log</span>
+                          </div>
+                          <div className="terminal-body" style={{ height: '110px' }}>
+                            {gameInterlockLogs.map((log, idx) => (
+                              <div className="terminal-line" key={idx}>* {log}</div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TYPE 4: INTERACTIVE QPOW SPIN ALIGNMENT PUZZLE */}
+                    {activeCampaignLevels[currentLevelIndex].type === 'qpow_puzzle' && (
+                      <div>
+                        <h4 style={{ fontFamily: 'var(--font-header)', fontSize: '1.1rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+                          Quantum PoW Ground State Alignment Puzzle
+                        </h4>
+                        <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
+                          Mine the block by finding the Hamiltonian ground state (minimum energy).
+                        </p>
+
+                        <div className="info-box" style={{ borderColor: 'var(--accent-green)', background: 'rgba(22, 163, 74, 0.02)', marginBottom: '1.5rem' }}>
+                          <p><strong>Mission:</strong> Align the spins. Click the nodes in the grid below so that **all arrows point in the identical direction** (all ↑ UP or all ↓ DOWN).</p>
+                        </div>
+
+                        <div style={{ display: 'flex', justifyContent: 'center', margin: '2rem 0' }}>
+                          <div style={{ display: 'grid', gridTemplateColumns: '70px 70px', gap: '0.75rem' }}>
+                            {gameSpins.map((spin, idx) => (
+                              <button
+                                key={idx}
+                                className={`qubo-node ${spin === 1 ? 'up' : 'down'}`}
+                                style={{ height: '70px', width: '70px', fontSize: '1.8rem', cursor: 'pointer', border: '2px solid var(--border-color)' }}
+                                onClick={() => toggleGameSpin(idx)}
+                                disabled={gameSpinsSolved}
+                              >
+                                {spin === 1 ? '↑' : '↓'}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {gameSpinsSolved && (
+                          <div style={{ padding: '0.75rem', background: 'rgba(22, 163, 74, 0.08)', borderRadius: '6px', border: '1px solid var(--accent-green)', fontSize: '0.9rem', color: 'var(--accent-green)', textAlign: 'center', marginBottom: '1rem' }}>
+                            Ground State Met! Block mined successfully.
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* TYPE 5: INTERACTIVE TOKENOMICS PUZZLE */}
+                    {activeCampaignLevels[currentLevelIndex].type === 'tokenomics_puzzle' && (
+                      <div>
+                        <h4 style={{ fontFamily: 'var(--font-header)', fontSize: '1.1rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+                          Quip Tokenomics Fee Distribution Challenge
+                        </h4>
+                        <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
+                          Standard Quip transactions secure the ecosystem by allocating transaction fees into three key subsystems.
+                        </p>
+
+                        <div className="info-box" style={{ borderColor: 'var(--accent-cyan)', background: 'rgba(2, 132, 199, 0.02)', marginBottom: '1.5rem' }}>
+                          <p><strong>Mission:</strong> Distribute exactly <strong>100%</strong> of the fees to match the standard protocol rules: <strong>50% LP buyback and lock</strong>, <strong>30% Validator rewards</strong>, and <strong>20% Algorithm designer royalties</strong>.</p>
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: '400px', margin: '0 auto 1.5rem auto' }}>
+                          {/* LP allocation */}
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-dark)', padding: '0.75rem 1rem', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
+                            <div>
+                              <div style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>LP Lock Allocation</div>
+                              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Target: 50%</div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                              <button className="btn" style={{ padding: '0.25rem 0.5rem', minWidth: '30px' }} onClick={() => handleTokenomicsAdjust('lp', -5)} disabled={gameTokenomicsSolved}>-</button>
+                              <span style={{ fontFamily: 'var(--font-mono)', minWidth: '45px', textAlign: 'center', fontWeight: 'bold' }}>{gameTokenomicsLP}%</span>
+                              <button className="btn" style={{ padding: '0.25rem 0.5rem', minWidth: '30px' }} onClick={() => handleTokenomicsAdjust('lp', 5)} disabled={gameTokenomicsSolved}>+</button>
+                            </div>
+                          </div>
+
+                          {/* Validator allocation */}
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-dark)', padding: '0.75rem 1rem', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
+                            <div>
+                              <div style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>Validator Reward</div>
+                              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Target: 30%</div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                              <button className="btn" style={{ padding: '0.25rem 0.5rem', minWidth: '30px' }} onClick={() => handleTokenomicsAdjust('val', -5)} disabled={gameTokenomicsSolved}>-</button>
+                              <span style={{ fontFamily: 'var(--font-mono)', minWidth: '45px', textAlign: 'center', fontWeight: 'bold' }}>{gameTokenomicsVal}%</span>
+                              <button className="btn" style={{ padding: '0.25rem 0.5rem', minWidth: '30px' }} onClick={() => handleTokenomicsAdjust('val', 5)} disabled={gameTokenomicsSolved}>+</button>
+                            </div>
+                          </div>
+
+                          {/* Royalty allocation */}
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-dark)', padding: '0.75rem 1rem', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
+                            <div>
+                              <div style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>Designer Royalty</div>
+                              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Target: 20%</div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                              <button className="btn" style={{ padding: '0.25rem 0.5rem', minWidth: '30px' }} onClick={() => handleTokenomicsAdjust('roy', -5)} disabled={gameTokenomicsSolved}>-</button>
+                              <span style={{ fontFamily: 'var(--font-mono)', minWidth: '45px', textAlign: 'center', fontWeight: 'bold' }}>{gameTokenomicsRoy}%</span>
+                              <button className="btn" style={{ padding: '0.25rem 0.5rem', minWidth: '30px' }} onClick={() => handleTokenomicsAdjust('roy', 5)} disabled={gameTokenomicsSolved}>+</button>
+                            </div>
+                          </div>
+
+                          <div style={{ textAlign: 'center', fontSize: '0.85rem', color: gameTokenomicsLP + gameTokenomicsVal + gameTokenomicsRoy === 100 ? 'var(--accent-green)' : 'var(--accent-red)' }}>
+                            Total Sum: {gameTokenomicsLP + gameTokenomicsVal + gameTokenomicsRoy}% {gameTokenomicsLP + gameTokenomicsVal + gameTokenomicsRoy === 100 ? '(Perfect)' : '(Must equal 100%)'}
+                          </div>
+
+                          <button className="btn btn-cyan" onClick={verifyTokenomics} disabled={gameTokenomicsSolved} style={{ marginTop: '0.5rem' }}>
+                            {gameTokenomicsSolved ? 'Allocation Verified' : 'Verify Allocation'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TYPE 6: INTERACTIVE WOTS+ VERIFICATION PATH PUZZLE */}
+                    {activeCampaignLevels[currentLevelIndex].type === 'hash_verification_puzzle' && (
+                      <div>
+                        <h4 style={{ fontFamily: 'var(--font-header)', fontSize: '1.1rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+                          Post-Quantum WOTS+ Signature Verification Path
+                        </h4>
+                        <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
+                          A signature node corresponds to a specific depth inside a Winternitz hash chain. To verify it, validators apply the hash function the remaining iterations up to the public key root.
+                        </p>
+
+                        <div className="info-box" style={{ borderColor: 'var(--accent-purple)', background: 'rgba(124, 58, 237, 0.02)', marginBottom: '1.5rem' }}>
+                          <p><strong>Mission:</strong> Apply the cryptographic hash function exactly <strong>{gameHashVerifTarget}</strong> times to verify the signature node matches the committed public key root.</p>
+                        </div>
+
+                        <div className="terminal" style={{ maxWidth: '600px', margin: '0 auto 1.5rem auto' }}>
+                          <div className="terminal-header">
+                            <div className="terminal-dot dot-red"></div>
+                            <div className="terminal-dot dot-yellow"></div>
+                            <div className="terminal-dot dot-green"></div>
+                            <span style={{ fontSize: '0.75rem', marginLeft: '0.5rem', color: 'var(--text-muted)' }}>wots_verifier.exe</span>
+                          </div>
+                          <div className="terminal-body" style={{ height: '180px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '1rem' }}>
+                            <div>
+                              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>[Signature Node Hash]</div>
+                              <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', wordBreak: 'break-all', color: 'var(--accent-cyan)' }}>{gameHashVerifStartHash}</div>
+                            </div>
+                            <div style={{ margin: '0.5rem 0', borderLeft: '2px dashed var(--border-color)', paddingLeft: '0.75rem' }}>
+                              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Verification Progress: Hashed <strong style={{ color: 'var(--accent-purple)' }}>{gameHashVerifCurrent} / {gameHashVerifTarget}</strong> times</div>
+                              <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', wordBreak: 'break-all', color: 'var(--text-primary)' }}>{gameHashVerifCurrentHash}</div>
+                            </div>
+                            <div>
+                              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>[Target Public Key Root]</div>
+                              <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', wordBreak: 'break-all', color: 'var(--accent-green)' }}>
+                                {gameHashVerifSolved ? gameHashVerifCurrentHash : pseudoHash('sig_target_placeholder_hash_root')}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', justifyContent: 'center', gap: '1rem', marginBottom: '1rem' }}>
+                          <button className="btn btn-purple" onClick={handleApplyHashIteration} disabled={gameHashVerifSolved}>
+                            Apply Hash Iteration (+1)
+                          </button>
+                          {gameHashVerifCurrent > 0 && !gameHashVerifSolved && (
+                            <button className="btn" onClick={() => {
+                              setGameHashVerifCurrent(0);
+                              setGameHashVerifCurrentHash(gameHashVerifStartHash);
+                            }}>
+                              Reset Hashes
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TYPE 7: INTERACTIVE SINNET PIPELINE PUZZLE */}
+                    {activeCampaignLevels[currentLevelIndex].type === 'pipeline_puzzle' && (
+                      <div>
+                        <h4 style={{ fontFamily: 'var(--font-header)', fontSize: '1.1rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+                          Sinnet Subnet Compiler Pipeline Compilation
+                        </h4>
+                        <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
+                          Industrial atomic compute jobs must compile client optimization models correctly to run on decentralized QPoW solver nodes.
+                        </p>
+
+                        <div className="info-box" style={{ borderColor: 'var(--accent-orange)', background: 'rgba(234, 88, 12, 0.02)', marginBottom: '1.5rem' }}>
+                          <p><strong>Mission:</strong> Sort the compilation pipeline stages chronologically from top to bottom. Click the <strong>▲ Up</strong> and <strong>▼ Down</strong> buttons on the items to re-order them.</p>
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxWidth: '500px', margin: '0 auto 1.5rem auto' }}>
+                          {gamePipelineItems.map((item, idx) => (
+                            <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-dark)', padding: '0.75rem 1rem', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
+                              <span style={{ fontSize: '0.9rem', fontWeight: '500' }}>
+                                <span style={{ color: 'var(--text-muted)', marginRight: '0.5rem', fontFamily: 'var(--font-mono)' }}>#{idx + 1}</span>
+                                {item.name}
+                              </span>
+                              <div style={{ display: 'flex', gap: '0.35rem' }}>
+                                <button className="btn" style={{ padding: '0.2rem 0.4rem', fontSize: '0.75rem' }} onClick={() => movePipelineItem(idx, -1)} disabled={idx === 0 || gamePipelineSolved}>▲ Up</button>
+                                <button className="btn" style={{ padding: '0.2rem 0.4rem', fontSize: '0.75rem' }} onClick={() => movePipelineItem(idx, 1)} disabled={idx === gamePipelineItems.length - 1 || gamePipelineSolved}>▼ Down</button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div style={{ display: 'flex', justifyContent: 'center' }}>
+                          <button className="btn btn-cyan" onClick={verifyPipeline} disabled={gamePipelineSolved}>
+                            {gamePipelineSolved ? 'Pipeline Order Verified' : 'Verify Compilation Sequence'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TYPE 8: INTERACTIVE CANARY Sentinel PUZZLE */}
+                    {activeCampaignLevels[currentLevelIndex].type === 'canary_puzzle' && (
+                      <div>
+                        <h4 style={{ fontFamily: 'var(--font-header)', fontSize: '1.1rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+                          Canary Sentinel Reorganization Defense Shield
+                        </h4>
+                        <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
+                          Canary Node light clients defend rolling vault accounts by scanning host chains and committing strict checkpoints to prevent rolling-key double spends during branch reorganizations.
+                        </p>
+
+                        <div className="info-box" style={{ borderColor: 'var(--accent-green)', background: 'rgba(22, 163, 74, 0.02)', marginBottom: '1.5rem' }}>
+                          <p><strong>Mission:</strong> An active 3-block reorg shadow fork is detected! Deploy <strong>Canary Sentinel nodes</strong> on all four target block checkpoints immediately to secure the transactions.</p>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap', margin: '2rem 0' }}>
+                          {gameCanaryCheckpoints.map((cp, idx) => (
+                            <div
+                              key={cp.height}
+                              style={{
+                                border: '1px solid',
+                                borderColor: cp.secured ? 'var(--accent-green)' : 'var(--border-color)',
+                                padding: '1rem',
+                                borderRadius: '8px',
+                                textAlign: 'center',
+                                width: '120px',
+                                background: cp.secured ? 'rgba(22, 163, 74, 0.04)' : 'var(--bg-dark)',
+                                transition: 'all 0.25s ease'
+                              }}
+                            >
+                              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>BLOCK</div>
+                              <div style={{ fontWeight: 'bold', fontSize: '1rem', margin: '0.25rem 0', fontFamily: 'var(--font-mono)' }}>#{cp.height}</div>
+                              <button
+                                className={`btn ${cp.secured ? 'btn-green' : ''}`}
+                                style={{ padding: '0.35rem 0.5rem', fontSize: '0.78rem', width: '100%', marginTop: '0.5rem' }}
+                                onClick={() => toggleCanaryCheckpoint(idx)}
+                                disabled={gameCanarySolved}
+                              >
+                                {cp.secured ? 'Secured' : 'Secure Block'}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {gameFeedback && (
+                      <div style={{ padding: '1rem', background: 'var(--bg-dark)', borderRadius: '6px', border: '1px solid var(--border-color)', fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1.5rem', textAlign: 'center' }}>
+                        {gameFeedback}
+                      </div>
+                    )}
+
+                    {hasAnswered && (
+                      <div style={{ display: 'flex', justifyContent: 'center' }}>
+                        <button className="btn btn-cyan" onClick={proceedNextLevel}>
+                          {currentLevelIndex === 9 ? 'Complete Campaign' : 'Proceed to Next Level'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 
-                {/* LEVEL 9 */}
-                {gameLevel === 9 && (
-                  <div style={{ animation: 'fadeIn 0.25s ease-out' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
-                      <span className="badge badge-cyan">Level 9/10: Token Accrual Cycle</span>
-                      <span style={{ fontWeight: 'bold' }}>Score: {gameScore}</span>
-                    </div>
-                    <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
-                      What token utility design creates scarcity and price support as network transactions grow?
-                    </p>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('A')}>
-                        <strong>A)</strong> Emitting newly-minted tokens to nominators based on arbitrary algorithm speed.
-                      </button>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('B')}>
-                        <strong>B)</strong> Utilizing transaction fees to purchase stablecoins and locking them in active trading pairs in LP.
-                      </button>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('C')}>
-                        <strong>C)</strong> Staking yields increasing exponentially depending on the quantity of CPU nodes online.
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* LEVEL 10 */}
-                {gameLevel === 10 && (
-                  <div style={{ animation: 'fadeIn 0.25s ease-out' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
-                      <span className="badge badge-cyan">Level 10/10: Canary Nodes functionality</span>
-                      <span style={{ fontWeight: 'bold' }}>Score: {gameScore}</span>
-                    </div>
-                    <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
-                      What is the primary role of a Canary Node in the Quip consensus hierarchy?
-                    </p>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('A')}>
-                        <strong>A)</strong> Tracking chain reorgs and attesting canonical vault checkpoints on host networks.
-                      </button>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('B')}>
-                        <strong>B)</strong> Writing compiler reductions from QUBO to Ising graphs.
-                      </button>
-                      <button className="btn" style={{ justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => submitAnswer('C')}>
-                        <strong>C)</strong> Resolving zero-day exploits on behalf of the DAO core team.
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* VICTORY PAGE */}
-                {gameLevel === 11 && (
+                {gameState === 'victory' && (
                   <div style={{ textAlign: 'center', padding: '2rem 0', animation: 'fadeIn 0.3s ease-out' }}>
-                    <div style={{ fontSize: '3.5rem', marginBottom: '1.25rem' }}>🏆</div>
                     <h4 style={{ fontFamily: 'var(--font-header)', fontSize: '1.6rem', marginBottom: '0.75rem', color: 'var(--accent-green)' }}>Quantum Defense Specialist Certified!</h4>
                     <p style={{ color: 'var(--text-secondary)', maxWidth: '550px', margin: '0 auto 1.5rem auto', fontSize: '0.95rem' }}>
-                      Outstanding! You completed all 10 levels of the QuipEdu campaign, scoring <strong style={{ color: 'var(--text-primary)' }}>{gameScore} points</strong>.
+                      Outstanding! You completed all 10 randomized levels of the QuipEdu campaign, scoring <strong style={{ color: 'var(--text-primary)' }}>{gameScore} points</strong>.
                     </p>
                     <div style={{ display: 'flex', justifyContent: 'center', gap: '1rem' }}>
-                      <button className="btn btn-cyan" onClick={startGame}>Play Again</button>
+                      <button className="btn btn-cyan" onClick={startCampaign}>Play New Shuffled Game</button>
                       <button className="btn" onClick={() => setActiveTab('overview')}>Explore Platform Docs</button>
                     </div>
-                  </div>
-                )}
-
-                {gameFeedback && (
-                  <div style={{ marginTop: '1.5rem', padding: '0.75rem 1rem', background: '#ffffff', borderRadius: '6px', border: '1px solid var(--border-color)', fontSize: '0.88rem', color: 'var(--text-secondary)', textAlign: 'center' }}>
-                    {gameFeedback}
                   </div>
                 )}
               </div>
